@@ -6,6 +6,7 @@ App offline PWA para control de existencias PEPS.
 - Campos: Cantidad, Estado fresco/congelado, F. Matanza, PEPS, Caducidad (amarillo)
 - Voz: "pierna 46 fresco matanza 14 octubre peps 18 octubre guardar"
 - Export: TXT y Imagen PNG
+- Existencias anteriores: los días anteriores se quedan guardados; se puede abrir cualquier fecha, seleccionar registros sueltos y reusarlos hoy (el PEPS se queda como estaba)
 - Offline: localStorage key existencias-v6-final
 - PWA: manifest + service worker
 

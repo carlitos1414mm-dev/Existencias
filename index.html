@@ -25,6 +25,9 @@ input,select{width:100%;min-height:52px;border-radius:12px;border:2px solid var(
 .log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.empty{color:var(--muted);text-align:center;padding:20px}
 .mini{all:unset;cursor:pointer;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#223056}
 .top{display:flex;justify-content:space-between;padding:6px 4px}
+.hist-item{grid-template-columns:auto 1fr;align-items:center;cursor:pointer;color:var(--text)}
+.hist-check{width:30px;height:30px;min-height:30px;accent-color:#2f7f6c;margin:0}
+.btn:disabled{opacity:.45;cursor:default}
 </style>
 </head>
 <body>
@@ -49,6 +52,13 @@ input,select{width:100%;min-height:52px;border-radius:12px;border:2px solid var(
 <div style="display:flex;gap:10px"><button class="btn btn-primary" style="flex:1" id="guardar">Guardar Item PEPS</button><button class="btn btn-ghost" id="limpiarForm">Limpiar</button></div>
 </div>
 <div class="panel"><ul class="log" id="lista"></ul></div>
+<div class="panel" id="histPanel">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0;font-size:1.05rem">Existencias anteriores</h2><button class="btn btn-ghost" id="histTodos" style="min-height:40px;padding:6px 12px">Todos</button></div>
+<select id="histFecha"></select>
+<ul class="log" id="histLista"></ul>
+<button class="btn btn-primary" id="histReusar" disabled>Reusar seleccionados hoy</button>
+<div id="histMsg" style="color:#a6b2cf;font-size:.9rem;min-height:1.2em"></div>
+</div>
 <div class="panel" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
 <button class="btn btn-ghost" id="export">TXT</button>
 <button class="btn btn-accent" id="shareImg">📸 Imagen</button>
@@ -60,11 +70,39 @@ input,select{width:100%;min-height:52px;border-radius:12px;border:2px solid var(
 const KEY='existencias-v6-final';
 const $=s=>document.querySelector(s);
 const fmtDate=ts=>new Date(ts).toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-const iso=d=>d.toISOString().slice(0,10);
+const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
 const fdm=s=>s?s.slice(8,10)+'-'+s.slice(5,7):'--';
 const todayISO=iso(new Date());
 let prod='pierna';
 let data=JSON.parse(localStorage.getItem(KEY)||'[]');
+let histFechaSel='';
+let histChecked=new Set();
+let histMsg='';
+const fechaLarga=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short',year:'numeric'});};
+function histRows(){return data.filter(x=>x.fechaRegistro===histFechaSel).sort((a,b)=>new Date(a.peps)-new Date(b.peps));}
+function updateHistBtn(){
+ const b=$('#histReusar'); const n=histChecked.size;
+ b.disabled=!n;
+ b.textContent=n?`Reusar seleccionados hoy (${n})`:'Reusar seleccionados hoy';
+}
+function renderHistory(){
+ const fechas=[...new Set(data.filter(x=>x.fechaRegistro&&x.fechaRegistro!==todayISO).map(x=>x.fechaRegistro))].sort().reverse();
+ const sel=$('#histFecha'), lista=$('#histLista');
+ $('#histMsg').textContent=histMsg;
+ if(!fechas.length){
+  sel.innerHTML='<option>Sin días anteriores</option>'; sel.disabled=true;
+  lista.innerHTML='<li class="empty">Todavía no hay existencias de días anteriores. Se guardan solas.</li>';
+  histChecked.clear(); updateHistBtn(); return;
+ }
+ sel.disabled=false;
+ if(!fechas.includes(histFechaSel)) histFechaSel=fechas[0];
+ sel.innerHTML=fechas.map(f=>`<option value="${f}"${f===histFechaSel?' selected':''}>${fechaLarga(f)} · ${data.filter(x=>x.fechaRegistro===f).length} registros</option>`).join('');
+ const rows=histRows();
+ histChecked=new Set([...histChecked].filter(id=>rows.some(r=>r.id===id)));
+ lista.innerHTML=rows.map(r=>`<li><label class="item hist-item" data-tipo="${r.producto}"><input type="checkbox" class="hist-check" data-hist="${r.id}"${histChecked.has(r.id)?' checked':''}><span><b>${r.producto==='pierna'?'40357':'41230'} · ${r.cantidad} pzs</b> <span class="badge ${r.estado==='FRESCO'?'b-fresco':'b-conge'}">${r.estado}</span><span style="display:block;color:#a6b2cf;font-size:.85rem">MAT: ${fdm(r.fMatanza)}${r.caducidad?' · CAD: '+fdm(r.caducidad):''} · PEPS: ${fdm(r.peps)}</span></span></label></li>`).join('');
+ lista.querySelectorAll('[data-hist]').forEach(c=>c.onchange=()=>{c.checked?histChecked.add(c.dataset.hist):histChecked.delete(c.dataset.hist);updateHistBtn();});
+ updateHistBtn();
+}
 function render(){
  $('#date').textContent=fmtDate(Date.now());
  $('#clock').textContent=new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
@@ -72,6 +110,7 @@ function render(){
  const lista=$('#lista');
  lista.innerHTML=hoy.length?hoy.map(r=>`<li class="item" data-tipo="${r.producto}"><div><b>${r.producto==='pierna'?'40357':'41230'} · ${r.cantidad} pzs</b> <span class="badge ${r.estado==='FRESCO'?'b-fresco':'b-conge'}">${r.estado}</span><div style="color:#a6b2cf;font-size:.85rem">MAT: ${fdm(r.fMatanza)}${r.caducidad?' · CAD: '+fdm(r.caducidad):''} · PEPS: ${fdm(r.peps)}</div></div><button class="mini" data-del="${r.id}">✕</button></li>`).join(''):'<li class="empty">Sin registros hoy</li>';
  lista.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{data=data.filter(x=>x.id!==b.dataset.del);localStorage.setItem(KEY,JSON.stringify(data));render();});
+ renderHistory();
 }
 function guardar(){
  const cant=parseInt($('#cantidad').value,10); const fm=$('#fmatanza').value; const peps=$('#peps').value; const cad=$('#caducidad').value; const est=$('#estado').value;
@@ -128,6 +167,28 @@ $('#mic').onclick=()=>{
  rec.start();
 };
 $('#guardar').onclick=guardar;
+$('#histFecha').onchange=e=>{histFechaSel=e.target.value;histChecked.clear();histMsg='';renderHistory();};
+$('#histTodos').onclick=()=>{
+ const rows=histRows();
+ if(rows.length&&rows.every(r=>histChecked.has(r.id))) histChecked.clear();
+ else rows.forEach(r=>histChecked.add(r.id));
+ renderHistory();
+};
+$('#histReusar').onclick=()=>{
+ const rows=data.filter(x=>histChecked.has(x.id));
+ if(!rows.length) return;
+ let added=0,skipped=0;
+ rows.forEach((r,i)=>{
+  const dup=data.some(x=>x.fechaRegistro===todayISO&&x.producto===r.producto&&+x.cantidad===+r.cantidad&&x.fMatanza===r.fMatanza&&(x.caducidad||'')===(r.caducidad||'')&&x.peps===r.peps&&x.estado===r.estado);
+  if(dup){skipped++;return;}
+  data.push({...r,id:Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),fechaRegistro:todayISO});
+  added++;
+ });
+ localStorage.setItem(KEY,JSON.stringify(data));
+ histChecked.clear();
+ histMsg=added?`✓ Se reusaron ${added} para hoy.`+(skipped?` ${skipped} ya estaban hoy.`:''):'Esos ya están hoy, no se duplicaron.';
+ render();
+};
 $('#limpiarForm').onclick=()=>{$('#cantidad').value='';};
 $('#export').onclick=()=>{
  const hoy=data.filter(x=>x.fechaRegistro===todayISO);
@@ -190,7 +251,7 @@ $('#shareImg').onclick=async()=>{
   }
  },'image/png',1);
 };
-$('#reiniciar').onclick=()=>{ if(confirm('¿Borrar registros de hoy?')){ data=data.filter(x=>x.fechaRegistro!==todayISO); localStorage.setItem(KEY,JSON.stringify(data)); render(); } };
+$('#reiniciar').onclick=()=>{ if(confirm('¿Borrar registros de hoy? Las existencias anteriores se quedan guardadas.')){ data=data.filter(x=>x.fechaRegistro!==todayISO); localStorage.setItem(KEY,JSON.stringify(data)); render(); } };
 $('#fmatanza').value=todayISO; $('#peps').value=iso(new Date(Date.now()+86400000)); render();
 // PWA register
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});}
