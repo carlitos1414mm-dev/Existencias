@@ -72,21 +72,23 @@ const $=s=>document.querySelector(s);
 const fmtDate=ts=>new Date(ts).toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
 const fdm=s=>s?s.slice(8,10)+'-'+s.slice(5,7):'--';
-const todayISO=iso(new Date());
+const todayISO=()=>iso(new Date());
 let prod='pierna';
-let data=JSON.parse(localStorage.getItem(KEY)||'[]');
+let data=[]; try{data=JSON.parse(localStorage.getItem(KEY)||'[]'); if(!Array.isArray(data)) data=[];}catch(e){data=[];}
+data.forEach((x,i)=>{if(!x.id) x.id='r'+i+'-'+Math.random().toString(36).slice(2,8);});
 let histFechaSel='';
 let histChecked=new Set();
 let histMsg='';
 const fechaLarga=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short',year:'numeric'});};
-function histRows(){return data.filter(x=>x.fechaRegistro===histFechaSel).sort((a,b)=>new Date(a.peps)-new Date(b.peps));}
+function histRows(){return data.filter(x=>(x.fechaRegistro||'')===histFechaSel&&(histFechaSel!==todayISO()||x.archivado)).sort((a,b)=>(a.producto||'').localeCompare(b.producto||'')||new Date(a.peps)-new Date(b.peps));}
+function histCount(f){return data.filter(x=>(x.fechaRegistro||'')===f&&(f!==todayISO()||x.archivado)).length;}
 function updateHistBtn(){
  const b=$('#histReusar'); const n=histChecked.size;
  b.disabled=!n;
  b.textContent=n?`Reusar seleccionados hoy (${n})`:'Reusar seleccionados hoy';
 }
 function renderHistory(){
- const fechas=[...new Set(data.filter(x=>x.fechaRegistro&&x.fechaRegistro!==todayISO).map(x=>x.fechaRegistro))].sort().reverse();
+ const fechas=[...new Set(data.filter(x=>!x.fechaRegistro||x.fechaRegistro!==todayISO()||x.archivado).map(x=>x.fechaRegistro||''))].sort().reverse();
  const sel=$('#histFecha'), lista=$('#histLista');
  $('#histMsg').textContent=histMsg;
  if(!fechas.length){
@@ -96,7 +98,7 @@ function renderHistory(){
  }
  sel.disabled=false;
  if(!fechas.includes(histFechaSel)) histFechaSel=fechas[0];
- sel.innerHTML=fechas.map(f=>`<option value="${f}"${f===histFechaSel?' selected':''}>${fechaLarga(f)} · ${data.filter(x=>x.fechaRegistro===f).length} registros</option>`).join('');
+ sel.innerHTML=fechas.map(f=>`<option value="${f}"${f===histFechaSel?' selected':''}>${f?fechaLarga(f):'Sin fecha'} · ${histCount(f)} registros</option>`).join('');
  const rows=histRows();
  histChecked=new Set([...histChecked].filter(id=>rows.some(r=>r.id===id)));
  lista.innerHTML=rows.map(r=>`<li><label class="item hist-item" data-tipo="${r.producto}"><input type="checkbox" class="hist-check" data-hist="${r.id}"${histChecked.has(r.id)?' checked':''}><span><b>${r.producto==='pierna'?'40357':'41230'} · ${r.cantidad} pzs</b> <span class="badge ${r.estado==='FRESCO'?'b-fresco':'b-conge'}">${r.estado}</span><span style="display:block;color:#a6b2cf;font-size:.85rem">MAT: ${fdm(r.fMatanza)}${r.caducidad?' · CAD: '+fdm(r.caducidad):''} · PEPS: ${fdm(r.peps)}</span></span></label></li>`).join('');
@@ -106,7 +108,7 @@ function renderHistory(){
 function render(){
  $('#date').textContent=fmtDate(Date.now());
  $('#clock').textContent=new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
- const hoy=data.filter(x=>x.fechaRegistro===todayISO).sort((a,b)=>new Date(a.peps)-new Date(b.peps));
+ const hoy=data.filter(x=>x.fechaRegistro===todayISO()&&!x.archivado).sort((a,b)=>new Date(a.peps)-new Date(b.peps));
  const lista=$('#lista');
  lista.innerHTML=hoy.length?hoy.map(r=>`<li class="item" data-tipo="${r.producto}"><div><b>${r.producto==='pierna'?'40357':'41230'} · ${r.cantidad} pzs</b> <span class="badge ${r.estado==='FRESCO'?'b-fresco':'b-conge'}">${r.estado}</span><div style="color:#a6b2cf;font-size:.85rem">MAT: ${fdm(r.fMatanza)}${r.caducidad?' · CAD: '+fdm(r.caducidad):''} · PEPS: ${fdm(r.peps)}</div></div><button class="mini" data-del="${r.id}">✕</button></li>`).join(''):'<li class="empty">Sin registros hoy</li>';
  lista.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{data=data.filter(x=>x.id!==b.dataset.del);localStorage.setItem(KEY,JSON.stringify(data));render();});
@@ -115,7 +117,7 @@ function render(){
 function guardar(){
  const cant=parseInt($('#cantidad').value,10); const fm=$('#fmatanza').value; const peps=$('#peps').value; const cad=$('#caducidad').value; const est=$('#estado').value;
  if(!cant) return alert('Cantidad'); if(!fm) return alert('F. Matanza'); if(!peps) return alert('PEPS'); if(prod==='amarillo'&&!cad) return alert('Caducidad');
- data.push({id:Date.now().toString(36),producto:prod,cantidad:cant,fMatanza:fm,caducidad:prod==='amarillo'?cad:'',peps,estado:est,fechaRegistro:todayISO});
+ data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),producto:prod,cantidad:cant,fMatanza:fm,caducidad:prod==='amarillo'?cad:'',peps,estado:est,fechaRegistro:todayISO()});
  localStorage.setItem(KEY,JSON.stringify(data)); $('#cantidad').value=''; render();
 }
 function setProd(p){prod=p;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.prod===p));$('#amarillo-extra').style.display=p==='amarillo'?'block':'none';}
@@ -127,7 +129,7 @@ function vozFecha(t){
  const mk=(d,m)=>(d<1||d>31||m<1||m>12)?'':`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
  if(/\bpasado manana\b/.test(t)) return iso(new Date(Date.now()+2*864e5));
  if(/\bmanana\b/.test(t)) return iso(new Date(Date.now()+864e5));
- if(/\bhoy\b/.test(t)) return todayISO;
+ if(/\bhoy\b/.test(t)) return todayISO();
  if(/\bayer\b/.test(t)) return iso(new Date(Date.now()-864e5));
  let m=t.match(/(\d{1,2})\s*(?:de\s+)?([a-z]+)/);
  if(m){const i=MESES.indexOf(m[2]); if(i>=0) return mk(+m[1],i+1);}
@@ -179,9 +181,10 @@ $('#histReusar').onclick=()=>{
  if(!rows.length) return;
  let added=0,skipped=0;
  rows.forEach((r,i)=>{
-  const dup=data.some(x=>x.fechaRegistro===todayISO&&x.producto===r.producto&&+x.cantidad===+r.cantidad&&x.fMatanza===r.fMatanza&&(x.caducidad||'')===(r.caducidad||'')&&x.peps===r.peps&&x.estado===r.estado);
+  if(r.fechaRegistro===todayISO()&&r.archivado&&!data.some(x=>x.fechaRegistro===todayISO()&&!x.archivado&&x.producto===r.producto&&+x.cantidad===+r.cantidad&&x.fMatanza===r.fMatanza&&(x.caducidad||'')===(r.caducidad||'')&&x.peps===r.peps&&x.estado===r.estado)){r.archivado=false;added++;return;}
+  const dup=data.some(x=>x.fechaRegistro===todayISO()&&!x.archivado&&x.producto===r.producto&&+x.cantidad===+r.cantidad&&x.fMatanza===r.fMatanza&&(x.caducidad||'')===(r.caducidad||'')&&x.peps===r.peps&&x.estado===r.estado);
   if(dup){skipped++;return;}
-  data.push({...r,id:Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),fechaRegistro:todayISO});
+  const copia={...r,id:Date.now().toString(36)+i+Math.random().toString(36).slice(2,6),fechaRegistro:todayISO()}; delete copia.archivado; data.push(copia);
   added++;
  });
  localStorage.setItem(KEY,JSON.stringify(data));
@@ -191,15 +194,15 @@ $('#histReusar').onclick=()=>{
 };
 $('#limpiarForm').onclick=()=>{$('#cantidad').value='';};
 $('#export').onclick=()=>{
- const hoy=data.filter(x=>x.fechaRegistro===todayISO);
+ const hoy=data.filter(x=>x.fechaRegistro===todayISO()&&!x.archivado);
  let L=[`ÁREA 1 · EXISTENCIAS`,`Fecha: ${fmtDate(Date.now())}`,''];
  const g40357=hoy.filter(x=>x.producto==='pierna'); const g41230=hoy.filter(x=>x.producto==='amarillo');
  if(g40357.length){L.push('--- 40357 PIERNA C/MUSLO ---'); g40357.forEach(r=>L.push(`${r.cantidad} | ${fdm(r.fMatanza)} | ${fdm(r.peps)} | ${r.estado}`)); L.push('');}
  if(g41230.length){L.push('--- 41230 POLLO AMARILLO ---'); g41230.forEach(r=>L.push(`${r.cantidad} | ${fdm(r.fMatanza)} | ${fdm(r.caducidad)} | ${fdm(r.peps)} | ${r.estado}`));}
- const blob=new Blob([L.join('\n')],{type:'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`existencias-${todayISO}.txt`; a.click();
+ const blob=new Blob([L.join('\n')],{type:'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`existencias-${todayISO()}.txt`; a.click();
 };
 $('#shareImg').onclick=async()=>{
- const hoy=data.filter(x=>x.fechaRegistro===todayISO);
+ const hoy=data.filter(x=>x.fechaRegistro===todayISO()&&!x.archivado);
  if(!hoy.length) return alert('Sin registros');
  const byPeps=(a,b)=>new Date(a.peps)-new Date(b.peps);
  const secs=[
@@ -243,7 +246,7 @@ $('#shareImg').onclick=async()=>{
  ctx.fillStyle='#666'; ctx.textAlign='left'; ctx.font=`18px ${FONT}`;
  ctx.fillText(`Total: ${hoy.length} | Fresco: ${hoy.filter(x=>x.estado==='FRESCO').length} | Congelado: ${hoy.filter(x=>x.estado!=='FRESCO').length}`,24,H-30);
  canvas.toBlob(async(blob)=>{
-  const file=new File([blob],`existencias-${todayISO}.png`,{type:'image/png'});
+  const file=new File([blob],`existencias-${todayISO()}.png`,{type:'image/png'});
   if(navigator.canShare && navigator.canShare({files:[file]})){
    await navigator.share({files:[file], title:'Existencias'});
   } else {
@@ -251,8 +254,8 @@ $('#shareImg').onclick=async()=>{
   }
  },'image/png',1);
 };
-$('#reiniciar').onclick=()=>{ if(confirm('¿Borrar registros de hoy? Las existencias anteriores se quedan guardadas.')){ data=data.filter(x=>x.fechaRegistro!==todayISO); localStorage.setItem(KEY,JSON.stringify(data)); render(); } };
-$('#fmatanza').value=todayISO; $('#peps').value=iso(new Date(Date.now()+86400000)); render();
+$('#reiniciar').onclick=()=>{ if(confirm('¿Limpiar registros de hoy? Se quedan guardados en Existencias anteriores.')){ data.forEach(x=>{if(x.fechaRegistro===todayISO()&&!x.archivado)x.archivado=true;}); localStorage.setItem(KEY,JSON.stringify(data)); histFechaSel=todayISO(); histChecked.clear(); render(); } };
+$('#fmatanza').value=todayISO(); $('#peps').value=iso(new Date(Date.now()+86400000)); render();
 // PWA register
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});}
 </script>
